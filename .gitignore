@@ -1,0 +1,7 @@
+machine.json
+boot/v100-hbm-clock.service
+agent/target/
+__pycache__/
+*.work
+*.heat
+stock.fp16

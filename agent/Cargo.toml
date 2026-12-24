@@ -1,0 +1,11 @@
+[package]
+name = "v100-unlock"
+version = "0.1.2"
+edition = "2021"
+description = "Live HBM2 memory overclock for NVIDIA Tesla V100 (GV100): no VBIOS flash, no reboot"
+license = "MIT"
+repository = "https://github.com/FBR-ROM/FBR-RAM-Downloader"
+publish = false
+
+[dependencies]
+libc = "0.2"
