@@ -24,7 +24,12 @@ Medians of 15 timed trials after 3 warm-ups, in one session, stock first and the
 | Eight cards, two boards of four | Exact multiplications on all eight together for 10 minutes; 30 GiB memory passes on the four being added | Passed on the second try, below. No ECC error, no new retired page |
 | Twelve cards together | 30 GiB memory passes | **One card failed after 10½ minutes** |
 
-Eight cards are in use at 1,053 MHz. At the last reading their memory's own ECC counters showed 0 errors since the driver was loaded, about ten hours earlier; four of them had been raised for all of that time and four for the last five hours. The board with the failed card is at stock.
+Eight cards are in use at 1,053 MHz. At the last reading their memory's own ECC counters showed 0 errors since the driver was loaded, twelve hours earlier; four of them had been raised for all of that time and four for the last seven hours. The board with the failed card is at stock.
+
+Two things to know beside that zero:
+
+- One of the eight carries 7,030 corrected errors in its lifetime count. None of them came in those twelve hours, and its one retired page dates from nine months before we first raised it. We did not read the count before raising the card.
+- In those twelve hours the driver reported no memory fault, but it did report program faults (Xid 31 and 43) on raised cards while we tested unfinished programs of our own. For one of them, an Xid 43, we did not find the cause.
 
 These tests raised the clock in one jump. The stepwise `climb` in this repository came afterwards and has not run on a card yet.
 
