@@ -1,7 +1,5 @@
 machine.json
-boot/v100-hbm-clock.service
+v100-hbm-*.service
+climb-*/
 agent/target/
 __pycache__/
-*.work
-*.heat
-stock.fp16
