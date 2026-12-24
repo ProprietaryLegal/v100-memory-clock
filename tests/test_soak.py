@@ -46,8 +46,8 @@ class SoakTest(unittest.TestCase):
         self.assertFalse(self.g["steady"](run(0)[:100]))
 
     def test_health_sees_the_memory_counter_when_the_total_is_silent(self) -> None:
-        keys = [(s, k, p) for s in ("since load", "lifetime") for k in ("corrected", "uncorrected") for p in ("total", "memory")]
-        clean = dict.fromkeys(keys, 0)
+        places = (("since load", "total"), ("since load", "memory"), ("lifetime", "memory"))
+        clean = {(s, k, p): 0 for s, p in places for k in ("corrected", "uncorrected")}
         old = {**clean, ("lifetime", "corrected", "memory"): 49}
         now = {A: dict(old), B: dict(clean)}
         self.g.update(journal=lambda: None, ecc=lambda b: now[b], pages=lambda b: ((0, 0), 0))
@@ -58,6 +58,20 @@ class SoakTest(unittest.TestCase):
         now[A] = dict(old)
         now[B] = {**clean, ("since load", "corrected", "memory"): 1}
         self.assertEqual([b[:2] for b in self.g["health"](first)], [(B, "ECC errors")])
+
+    def test_ecc_never_relies_on_the_lifetime_total(self) -> None:
+        nvml = types.SimpleNamespace(
+            NVML_MEMORY_LOCATION_DEVICE_MEMORY=2,
+            nvmlDeviceGetHandleByPciBusId=lambda b: b,
+            nvmlDeviceGetTotalEccErrors=lambda h, kind, scope: 0,  # what we read on the failed card
+            nvmlDeviceGetMemoryErrorCounter=lambda h, kind, scope, place: {(0, 1, 2): 1199, (1, 1, 2): 3025}.get((kind, scope, place), 0),
+        )
+        self.g["nv"] = nvml
+        counts = self.g["ecc"](A)
+        self.assertNotIn(("lifetime", "corrected", "total"), counts)
+        self.assertEqual(counts["lifetime", "corrected", "memory"], 1199)
+        self.assertEqual(counts["lifetime", "uncorrected", "memory"], 3025)
+        self.assertEqual(counts["since load", "corrected", "total"], 0)
 
     def test_only_a_stock_card_can_be_tested(self) -> None:
         with mock.patch.object(sys, "argv", ["soak.py", str(self.dir), A]), contextlib.redirect_stderr(io.StringIO()):

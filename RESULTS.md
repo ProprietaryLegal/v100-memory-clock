@@ -34,10 +34,12 @@ We think this card has less margin than the other eleven. We cannot prove it, an
 
 ### The ECC total can say 0 when it is not
 
-After that failure the card's *total* ECC count still read 0, while a page had already been retired. Later the memory's own counter showed the errors above. Read the memory counter as well as the total:
+After that failure and a restart, the card's *total* lifetime ECC count still read 0, although a page had been retired. We had asked for the total only. Five days later we asked for the total and the memory's own counter together, and both showed the errors above.
+
+[1CatAI](https://1catai.com/results/v100-overclock/) describes the same trap on driver 580.178.04: the total asked for alone returns 0, and asked for together with the memory counter it returns the history. That fits what we saw, but we have not tested it ourselves. Ask for both:
 
 ```bash
-nvidia-smi --query-gpu=index,ecc.errors.corrected.aggregate.device_memory,ecc.errors.uncorrected.aggregate.device_memory --format=csv
+nvidia-smi --query-gpu=index,ecc.errors.corrected.aggregate.device_memory,ecc.errors.uncorrected.aggregate.device_memory,ecc.errors.corrected.aggregate.total,ecc.errors.uncorrected.aggregate.total --format=csv
 ```
 
 ### Heat

@@ -59,12 +59,13 @@ def heat(bdf):
 def ecc(bdf):
     """Corrected and uncorrected errors, since the driver loaded and in the card's life.
 
-    The memory's own counter is read beside the total: the total can read 0 while it does not."""
+    The lifetime total is left out: it has read 0 on a card with thousands of errors (RESULTS.md)."""
     h, memory = handle(bdf), nv.NVML_MEMORY_LOCATION_DEVICE_MEMORY
     out = {}
     for scope, since in ((0, "since load"), (1, "lifetime")):
         for kind, name in ((0, "corrected"), (1, "uncorrected")):
-            out[since, name, "total"] = nv.nvmlDeviceGetTotalEccErrors(h, kind, scope)
+            if scope == 0:
+                out[since, name, "total"] = nv.nvmlDeviceGetTotalEccErrors(h, kind, scope)
             out[since, name, "memory"] = nv.nvmlDeviceGetMemoryErrorCounter(h, kind, scope, memory)
     return out
 
