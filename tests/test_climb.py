@@ -27,12 +27,17 @@ class ClimbTest(Case):
 
     def test_pass_first_card_alone_then_the_rest(self) -> None:
         self.go(0, "PASS")
-        self.assertEqual(self.machine.state["writes"], [["apply", n, [A]] for n in STEPS] + [["apply", n, [B]] for n in STEPS])
+        self.assertEqual(
+            self.machine.state["writes"], [["apply", n, [A]] for n in STEPS] + [["apply", n, [B]] for n in STEPS]
+        )
         self.assertEqual(self.machine.ndiv(), {A: 78, B: 78, RAISED: 78, OLD: 65})
         [run] = self.machine.folder.glob("climb-*")
         self.assertEqual(
             [re.sub(r"^\d+-", "", p.name) for p in sorted(run.iterdir()) if p.is_dir()],
-            ["proof"] + [f"sweep-{n}-first" for n in STEPS] + [f"sweep-{n}-rest" for n in STEPS] + ["patterns", "load", "hot-sweep", "patterns-again"],
+            ["proof"]
+            + [f"sweep-{n}-first" for n in STEPS]
+            + [f"sweep-{n}-rest" for n in STEPS]
+            + ["patterns", "load", "hot-sweep", "patterns-again"],
         )
 
     def test_lower_top(self) -> None:
@@ -43,7 +48,9 @@ class ClimbTest(Case):
         printed = self.go(1, "FAIL", {f"sweep-75-first/{A}": {"now": {"corrected device_memory": 1}}})
         self.assertIn("corrected memory 1", printed)
         self.assertIn("1012.5", printed)
-        self.assertEqual(self.machine.state["writes"], [["apply", n, [A]] for n in (69, 72, 75)] + [["restore", 65, [A]]])
+        self.assertEqual(
+            self.machine.state["writes"], [["apply", n, [A]] for n in (69, 72, 75)] + [["restore", 65, [A]]]
+        )
         self.back_at_stock()
 
     def test_lifetime_count_that_grows_is_a_failure(self) -> None:
@@ -115,7 +122,9 @@ class ClimbTest(Case):
 
     def test_error_during_a_crash_still_counts_as_a_failure(self) -> None:
         self.machine.state["scenario_note"] = "a count outranks every other word"
-        printed = self.go(1, "FAIL", {f"patterns/{A}": "kill program", f"patterns/{B}": {"now": {"uncorrected device_memory": 2}}})
+        printed = self.go(
+            1, "FAIL", {f"patterns/{A}": "kill program", f"patterns/{B}": {"now": {"uncorrected device_memory": 2}}}
+        )
         self.assertIn("uncorrected memory 2", printed)
         self.back_at_stock()
 

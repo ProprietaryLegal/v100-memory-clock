@@ -15,19 +15,25 @@ import unit  # noqa: E402
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--machine", type=Path, default=HERE / "machine.json", help="default: machine.json beside this program")
+    parser.add_argument(
+        "--machine", type=Path, default=HERE / "machine.json", help="default: machine.json beside this program"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check", help="read only: is every card as machine.json says?")
     climbing = commands.add_parser("climb", help="test cards at rising clocks; without --go nothing is changed")
     climbing.add_argument("--go", action="store_true", help="raise the clocks")
-    climbing.add_argument("--to", type=int, default=cards.HIGHEST, metavar="NDIV", help="last step, 66 to 78 (default 78 = 1,053 MHz)")
+    climbing.add_argument(
+        "--to", type=int, default=cards.HIGHEST, metavar="NDIV", help="last step, 66 to 78 (default 78 = 1,053 MHz)"
+    )
     climbing.add_argument("card", nargs="+", help="0000:bb:dd.f; the first one climbs alone, then the others together")
     commands.add_parser("apply", help="set every idle card to its listed clock and verify all")
     restoring = commands.add_parser("restore", help="put idle cards back to stock and verify them")
     restoring.add_argument("card", nargs="*", help="default: every listed card")
     commands.add_parser("history", help="read only: ECC errors by place, and the date of each retired page")
     building = commands.add_parser("unit", help="write the two systemd units here; installs nothing")
-    building.add_argument("--on-failure", required=True, metavar="UNIT", help="the unit systemd starts when one of them fails, or none")
+    building.add_argument(
+        "--on-failure", required=True, metavar="UNIT", help="the unit systemd starts when one of them fails, or none"
+    )
     commands.add_parser("undo", help="disable the boot unit and put every card back to stock")
     args = parser.parse_args()
 

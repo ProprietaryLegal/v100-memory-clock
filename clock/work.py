@@ -130,7 +130,9 @@ class Worker:
         print("PRODUCT", hashlib.sha256(data).hexdigest(), flush=True)
         if self.task == "prove-memory":
             try:
-                with (self.run / "reference.fp16").open("xb") as out:  # the first one writes it; climb.py compares them all
+                with (self.run / "reference.fp16").open(
+                    "xb"
+                ) as out:  # the first one writes it; climb.py compares them all
                     out.write(data)
             except FileExistsError:
                 pass

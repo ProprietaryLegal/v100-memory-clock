@@ -23,7 +23,10 @@ class CheckTest(Case):
         for change, words in (
             ({"ndiv": 78}, "1053.0 MHz"),
             ({"meter_off": True}, "no healthy clock reading"),
-            ({"now": {"corrected device_memory": 1}}, "corrected memory 1, corrected total 1 since the driver was loaded"),
+            (
+                {"now": {"corrected device_memory": 1}},
+                "corrected memory 1, corrected total 1 since the driver was loaded",
+            ),
             ({"now": {"uncorrected l2_cache": 1}}, "uncorrected L2 1"),
             ({"life": {"corrected device_memory": 7}}, "corrected memory 7 in its life"),
             ({"pages": [["0x1", "now", "Single Bit ECC"]]}, "single-bit pages 1"),
@@ -161,7 +164,9 @@ class RestoreTest(Case):
         self.assertEqual(self.machine.ndiv()[RAISED], 78)
 
     def test_a_failing_card_can_still_go_back(self) -> None:
-        self.machine.state["cards"][RAISED].update(now={"corrected device_memory": 9}, pending="Yes", temperature=81, recovery="Reset")
+        self.machine.state["cards"][RAISED].update(
+            now={"corrected device_memory": 9}, pending="Yes", temperature=81, recovery="Reset"
+        )
         self.ends(0, "PASS", "restore")
         self.assertEqual(self.machine.ndiv()[RAISED], 65)
 

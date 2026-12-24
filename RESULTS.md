@@ -12,7 +12,7 @@ All figures were measured by us in December 2026 on one machine with twelve Tesl
 | Low-bit matrix multiplication, layer type 2 | 72.2 µs | 66.7 µs | −7.7 % time |
 | Low-bit matrix multiplication, layer type 3 | 65.0 µs | 59.1 µs | −9.2 % time |
 
-Medians of 15 timed trials after 3 warm-ups, in one session, stock first and then raised. Every timed trial showed the core at 1,530 MHz and no throttling. The multiplications are our own low-bit model kernels, which are not in this repository; `check/probe.py bandwidth` repeats the first two rows.
+Medians of 15 timed trials after 3 warm-ups, in one session, stock first and then raised. Every timed trial showed the core at 1,530 MHz and no throttling. The multiplications are our own low-bit model kernels, which are not in this repository; `clock/bandwidth.py` measures the first two rows; we tidied it since and have not run this form on a card.
 
 **Not measured:** how much faster a whole model server becomes from this change alone. Expect far less than 20 %, because only part of the work waits for memory.
 
@@ -24,13 +24,25 @@ Medians of 15 timed trials after 3 warm-ups, in one session, stock first and the
 | Eight cards, two boards of four | Exact multiplications on all eight together for 10 minutes; 30 GiB memory passes on the four being added | Passed on the second try, below. No ECC error, no new retired page |
 | Twelve cards together | 30 GiB memory passes | **One card failed after 10½ minutes** |
 
-Eight cards are in use at 1,053 MHz. The board with the failed card is at stock.
+Eight cards are in use at 1,053 MHz. At the last reading their memory's own ECC counters showed 0 errors since the driver was loaded, about ten hours earlier; four of them had been raised for all of that time and four for the last five hours. The board with the failed card is at stock.
+
+These tests raised the clock in one jump. The stepwise `climb` in this repository came afterwards and has not run on a card yet.
 
 ### The card that failed
 
-It passed three full memory passes at 1,053 MHz. Then the driver reported Xid 48 (an uncorrectable memory error), 63 (a page retired) and 154 (reset needed). The card was at 44 °C and 65 W one second earlier, so heat is an unlikely cause. Its lifetime counters now read 1,199 corrected and 3,025 uncorrected errors, with one page retired for good.
+It passed three full memory passes at 1,053 MHz. Then the driver reported Xid 48 (an uncorrectable memory error), 63 (a page retired) and 154 (reset needed). The error lines named memory partition 3, subpartition 0. The card was at 44 °C and 65 W one second earlier, so heat is an unlikely cause. Its lifetime counters now read 1,199 corrected and 3,025 uncorrected errors, with one page retired for good.
 
 We think this card has less margin than the other eleven. We cannot prove it, and the method itself takes margin from every card: the timings are counted in clock ticks, so at the higher clock each is about 17 % shorter in real time.
+
+### After an Xid 48
+
+We restarted the machine. NVIDIA's documents say a reset of the cards can take the place of a restart:
+
+- [`nvidia-smi --gpu-reset`](https://docs.nvidia.com/deploy/nvidia-smi/index.html) clears card state "that would otherwise require a machine reboot", typically after a double-bit ECC error. On cards older than Ampere, which includes the V100, all cards joined by NVLink must be reset in one command. No program may be using them, and where a card cannot be reset by itself, no compute program may run on any other card of the machine. It is "not guaranteed to work in all cases"; if a card is not healthy afterwards, NVIDIA says to power-cycle the machine.
+- The [page retirement guide](https://docs.nvidia.com/deploy/dynamic-page-retirement/latest/blacklisting-and-ecc-error-recovery.html) says a retired page goes out of use only when the driver attaches the card anew. A reset, a reload of the driver or a restart does that.
+- The [Xid guide](https://docs.nvidia.com/deploy/gpu-debug-guidelines/latest/gpu-node-triage.html) says to finish the work and reset the card when Xid 48 is followed by 63 or 64.
+
+We have no record of having tried a reset. What it does to a raised memory clock is not documented, so measure every card afterwards.
 
 ### The ECC total can say 0 when it is not
 

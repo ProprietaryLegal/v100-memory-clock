@@ -35,7 +35,11 @@ class AgentTest(unittest.TestCase):
     def test_an_unhealthy_line_is_no_reading(self) -> None:
         line = "04:00.0 · V100-SXM2-32GB · 1053.0 MHz (NDIV 78) · metered 1053.0"
         self.assertEqual(cards.parse_status(line)["0000:04:00.0"].ndiv, 78)
-        for wrong in (line.replace("metered 1053.0", "metered 1000.4, expected 1053.0"), line.replace("NDIV 78", "NDIV 65"), line.replace("metered 1053.0", "metered 1051.9")):
+        for wrong in (
+            line.replace("metered 1053.0", "metered 1000.4, expected 1053.0"),
+            line.replace("NDIV 78", "NDIV 65"),
+            line.replace("metered 1053.0", "metered 1051.9"),
+        ):
             self.assertEqual(cards.parse_status(wrong), {})
 
     def test_every_clock_we_allow_is_taken(self) -> None:

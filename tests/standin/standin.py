@@ -144,7 +144,9 @@ def agent():
             at = state()["cards"][bdf]
             mhz = 13.5 * at["ndiv"]
             if at.get("meter_off"):
-                print(f"{bdf[5:]} · V100-SXM2-32GB · {mhz:.1f} MHz (NDIV {at['ndiv']}) · metered {mhz * 0.95:.1f}, expected {mhz:.1f}")
+                print(
+                    f"{bdf[5:]} · V100-SXM2-32GB · {mhz:.1f} MHz (NDIV {at['ndiv']}) · metered {mhz * 0.95:.1f}, expected {mhz:.1f}"
+                )
                 code = 1
             else:
                 print(f"{bdf[5:]} · V100-SXM2-32GB · {mhz:.1f} MHz (NDIV {at['ndiv']}) · metered {mhz:.1f}")
@@ -152,4 +154,6 @@ def agent():
 
 
 if __name__ == "__main__":
-    {"nvidia-smi": nvidia_smi, "journalctl": journalctl, "sudo": sudo, "systemctl": systemctl, "agent": agent}[Path(sys.argv[0]).name]()
+    {"nvidia-smi": nvidia_smi, "journalctl": journalctl, "sudo": sudo, "systemctl": systemctl, "agent": agent}[
+        Path(sys.argv[0]).name
+    ]()

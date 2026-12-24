@@ -5,7 +5,6 @@ or lets the real work.py run with the CPU in place of the card (V100_WORKER=cpu)
 test switches.
 """
 
-import json
 import os
 import resource
 import sys
@@ -22,9 +21,21 @@ def shorten():
     import climb
 
     climb.TIMES = climb.Times(
-        step=0.1, top=0.1, warm=0.1, load_least=1.0, load_most=float(os.environ.get("V100_LOAD_MOST", 6)),
-        steady=0.3, beat=0.03, journal=0.1, start=float(os.environ.get("V100_START", 40)), overtime=30, end=2,
-        heat_blind=10, counters_blind=20, heat_pause=0.05, counters_pause=0.05,
+        step=0.1,
+        top=0.1,
+        warm=0.1,
+        load_least=1.0,
+        load_most=float(os.environ.get("V100_LOAD_MOST", 6)),
+        steady=0.3,
+        beat=0.03,
+        journal=0.1,
+        start=float(os.environ.get("V100_START", 40)),
+        overtime=30,
+        end=2,
+        heat_blind=10,
+        counters_blind=20,
+        heat_pause=0.05,
+        counters_pause=0.05,
     )
     import cards
 

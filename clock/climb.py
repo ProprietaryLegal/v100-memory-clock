@@ -76,7 +76,10 @@ def climb(machine: Machine, bdfs: list[str], top: int, go: bool) -> Ending:
     ending = cards.put_back(agent, bdfs, ending)
     if ending.kind is Kind.XID and (run / "clocks.json").exists():
         raised = json.loads((run / "clocks.json").read_text())
-        ending = Ending(Kind.XID, f"{ending.why} | last raised to: " + ", ".join(f"{bdf} {megahertz(ndiv)}" for bdf, ndiv in raised.items()))
+        ending = Ending(
+            Kind.XID,
+            f"{ending.why} | last raised to: " + ", ".join(f"{bdf} {megahertz(ndiv)}" for bdf, ndiv in raised.items()),
+        )
     return ending
 
 
@@ -210,7 +213,9 @@ class Test:
         self.temperatures: list[tuple[float, dict[str, int]]] = []  # (time, core temperature of every card)
         self.uuids = {bdf: card.uuid for bdf, card in cards.read_cards().cards.items()}
         self.heat = Watcher("temperatures", self.look_at_heat, TIMES.heat_pause, TIMES.heat_blind, run)
-        self.counters = Watcher("error counters", self.look_at_counters, TIMES.counters_pause, TIMES.counters_blind, run)
+        self.counters = Watcher(
+            "error counters", self.look_at_counters, TIMES.counters_pause, TIMES.counters_blind, run
+        )
 
     # The order of the test
 
@@ -219,7 +224,9 @@ class Test:
         self.counters.start()
         self.prove()
         if not go:
-            return Ending(Kind.PROOF, "every part of the test started on every card at today's clocks; nothing was changed")
+            return Ending(
+                Kind.PROOF, "every part of the test started on every card at today's clocks; nothing was changed"
+            )
         first, rest = self.tested[:1], self.tested[1:]
         self.raise_in_steps(first, "first")
         if rest:
@@ -231,7 +238,10 @@ class Test:
         time.sleep(cards.SETTLE)
         self.settle(self.machine.cards)
         self.verify_clocks()
-        return Ending(Kind.PASS, f"{', '.join(self.tested)} passed at {megahertz(self.top)} and stay there. Put \"ndiv\": {self.top} for them in machine.json. A pass is not a guarantee.")
+        return Ending(
+            Kind.PASS,
+            f'{", ".join(self.tested)} passed at {megahertz(self.top)} and stay there. Put "ndiv": {self.top} for them in machine.json. A pass is not a guarantee.',
+        )
 
     def prove(self) -> None:
         """The start-up work of every worker, at today's clocks. It also makes the reference product, on a card at stock."""
@@ -240,19 +250,29 @@ class Test:
         digests = {bdf: re.findall(r"^PRODUCT ([0-9a-f]{64})$", text, re.M) for bdf, text in said.items()}
         reference = hashlib.sha256((self.folder / "reference.fp16").read_bytes()).hexdigest()
         if odd := [bdf for bdf, digest in digests.items() if digest != [reference]]:
-            raise Ending(Kind.NOT_TESTED, f"the cards do not agree on the reference product at today's clocks: {', '.join(odd)} differ from the file")
+            raise Ending(
+                Kind.NOT_TESTED,
+                f"the cards do not agree on the reference product at today's clocks: {', '.join(odd)} differ from the file",
+            )
 
     def raise_in_steps(self, bdfs: list[str], name: str) -> None:
         for ndiv in [n for n in STEPS if n < self.top] + [self.top]:
             log("step", *bdfs, "to", megahertz(ndiv))
             self.clocks.update(dict.fromkeys(bdfs, ndiv))
             # Written before the clock is: after an Xid this file is the only word on what was set.
-            (self.folder / "clocks.json").write_text(json.dumps({bdf: self.clocks[bdf] for bdf in self.tested if self.clocks[bdf] != STOCK}))
+            (self.folder / "clocks.json").write_text(
+                json.dumps({bdf: self.clocks[bdf] for bdf in self.tested if self.clocks[bdf] != STOCK})
+            )
             self.raised = True
             self.agent.set(ndiv, bdfs)
             cards.stop_on_xid(self.machine)
             self.verify_clocks()
-            self.stage(f"sweep-{ndiv}-{name}", dict.fromkeys(bdfs, "sweep"), r"rounds=[1-9]\d*", TIMES.top if ndiv == self.top else TIMES.step)
+            self.stage(
+                f"sweep-{ndiv}-{name}",
+                dict.fromkeys(bdfs, "sweep"),
+                r"rounds=[1-9]\d*",
+                TIMES.top if ndiv == self.top else TIMES.step,
+            )
 
     def verify_clocks(self) -> None:
         if off := cards.off_clock(self.agent.read(self.clocks), self.clocks):
@@ -272,14 +292,27 @@ class Test:
         for bdf, text in said.items():
             log("   ", bdf, "".join(text.strip().splitlines()[-1:]))
             if len(re.findall(rf"^DONE {receipt} exact", text, re.M)) != 1:
-                raise Ending(self.unexplained(), f"{name}: the worker on {bdf} ended without its receipt | {self.where()}")
+                raise Ending(
+                    self.unexplained(), f"{name}: the worker on {bdf} ended without its receipt | {self.where()}"
+                )
         self.settle(tasks)
         return said
 
     def spawn(self, task: str, bdf: str, folder: Path, seconds: float) -> sp.Popen:
-        environment = {**os.environ, "CUDA_VISIBLE_DEVICES": self.uuids[bdf], "CUBLAS_WORKSPACE_CONFIG": ":4096:8", "PYTHONDONTWRITEBYTECODE": "1"}
+        environment = {
+            **os.environ,
+            "CUDA_VISIBLE_DEVICES": self.uuids[bdf],
+            "CUBLAS_WORKSPACE_CONFIG": ":4096:8",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
         with (folder / f"{bdf[5:]}.log").open("xb") as out:
-            return sp.Popen([sys.executable, "-u", str(WORK), task, bdf, str(self.folder), str(folder), str(seconds)], env=environment, stdin=sp.DEVNULL, stdout=out, stderr=sp.STDOUT)
+            return sp.Popen(
+                [sys.executable, "-u", str(WORK), task, bdf, str(self.folder), str(folder), str(seconds)],
+                env=environment,
+                stdin=sp.DEVNULL,
+                stdout=out,
+                stderr=sp.STDOUT,
+            )
 
     def watch(self, name: str, folder: Path, workers: dict[str, sp.Popen], seconds: float) -> None:
         born = looked = said = time.monotonic()
@@ -299,14 +332,21 @@ class Test:
             if not started:
                 if waiting := [bdf for bdf in workers if not (folder / f"ready-{bdf[5:]}").exists()]:
                     if now - born > TIMES.start:
-                        raise Ending(Kind.NOT_TESTED, f"{name}: not ready after {TIMES.start:g} s: {', '.join(waiting)}")
+                        raise Ending(
+                            Kind.NOT_TESTED, f"{name}: not ready after {TIMES.start:g} s: {', '.join(waiting)}"
+                        )
                 else:
                     started = now
                     (folder / "go").touch()
             elif name == "load" and self.load_is_over(started, codes):
                 (folder / "stop").touch()
             if now - said >= 30:
-                log("   ", name, f"{now - born:.0f} s", " ".join(f"{bdf[5:]}:{t}" for bdf, t in self.temperatures[-1][1].items()))
+                log(
+                    "   ",
+                    name,
+                    f"{now - born:.0f} s",
+                    " ".join(f"{bdf[5:]}:{t}" for bdf, t in self.temperatures[-1][1].items()),
+                )
                 said = now
             if all(code == 0 for code in codes.values()):
                 return
@@ -324,9 +364,16 @@ class Test:
         recent = list(self.temperatures)
         last = [row for at, row in recent if at >= now - TIMES.steady]
         before = [row for at, row in recent if now - 2 * TIMES.steady <= at < now - TIMES.steady]
-        rising = [bdf for bdf in self.machine.cards if not last or not before or max(r[bdf] for r in last) - max(r[bdf] for r in before) > 1]
+        rising = [
+            bdf
+            for bdf in self.machine.cards
+            if not last or not before or max(r[bdf] for r in last) - max(r[bdf] for r in before) > 1
+        ]
         if rising and now - started >= TIMES.load_most:
-            raise Ending(Kind.FAIL, f"heat, not a memory error: still getting hotter after {TIMES.load_most:g} s: {', '.join(rising)} | {self.where()}")
+            raise Ending(
+                Kind.FAIL,
+                f"heat, not a memory error: still getting hotter after {TIMES.load_most:g} s: {', '.join(rising)} | {self.where()}",
+            )
         return not rising
 
     def judge(self, name: str, folder: Path, codes: dict[str, int | None]) -> None:
@@ -337,7 +384,10 @@ class Test:
             self.heat.ask()
             self.counters.ask()
             raise Ending(self.unexplained(), f"{name}: a worker was stopped, by nobody here | {self.where()}")
-        last = "; ".join(f"{bdf} (exit {code}): {' '.join(self.said(folder, bdf).strip().splitlines()[-1:])}" for bdf, code in bad.items())
+        last = "; ".join(
+            f"{bdf} (exit {code}): {' '.join(self.said(folder, bdf).strip().splitlines()[-1:])}"
+            for bdf, code in bad.items()
+        )
         if WRONG_DATA in bad.values():
             raise Ending(Kind.FAIL, f"memory: {name}: {last} | {self.where()}")
         if set(bad.values()) == {SETUP_FAULT}:
@@ -374,8 +424,16 @@ class Test:
         row = {bdf: (int(rows[bdf][fields[0]]), int(rows[bdf][fields[1]])) for bdf in self.machine.cards}
         self.temperatures.append((now, {bdf: gpu for bdf, (gpu, _) in row.items()}))
         with (self.folder / "heat.csv").open("a") as out:
-            out.write(f"{time.time():.1f}," + ",".join(f"{bdf[5:]},{gpu},{memory},{rows[bdf]['power.draw']}" for bdf, (gpu, memory) in row.items()) + "\n")
-        hot = [f"{bdf} at {gpu} C, memory {memory} C" for bdf, (gpu, memory) in row.items() if gpu >= GPU_LIMIT or memory >= MEMORY_LIMIT]
+            out.write(
+                f"{time.time():.1f},"
+                + ",".join(f"{bdf[5:]},{gpu},{memory},{rows[bdf]['power.draw']}" for bdf, (gpu, memory) in row.items())
+                + "\n"
+            )
+        hot = [
+            f"{bdf} at {gpu} C, memory {memory} C"
+            for bdf, (gpu, memory) in row.items()
+            if gpu >= GPU_LIMIT or memory >= MEMORY_LIMIT
+        ]
         return self.at_clock(Ending(Kind.FAIL, f"heat, not a memory error: {'; '.join(hot)}")) if hot else None
 
     def look_at_counters(self) -> Ending | None:

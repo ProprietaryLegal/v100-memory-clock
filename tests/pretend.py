@@ -41,7 +41,9 @@ class Machine:
                 "uuid": f"GPU-0000000{i}-0000-0000-0000-000000000000", "used": 0, "clients": [], "ecc": "Enabled",
                 "power_limit": 185, "pending": "No", "recovery": "None", "now": {}, "life": {}, "pages": [],
             }  # fmt: skip
-        self.state["cards"][OLD].update(life={"corrected device_memory": 1199, "uncorrected device_memory": 3025}, pages=[OLD_PAGE])
+        self.state["cards"][OLD].update(
+            life={"corrected device_memory": 1199, "uncorrected device_memory": 3025}, pages=[OLD_PAGE]
+        )
         self.journal = "kernel: all quiet\n"
 
     def start(self, *words: str, **env: str) -> sp.Popen:

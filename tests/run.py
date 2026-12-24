@@ -1,6 +1,6 @@
 """Run every test, many at the same time, each in a process of its own. No card, no root, no clock is touched.
 
-  python3 tests/run.py [part of a test's name]
+python3 tests/run.py [part of a test's name]
 """
 
 import os
@@ -22,14 +22,18 @@ def names(suite: unittest.TestSuite) -> list[str]:
 
 
 def run(name: str) -> tuple[str, str, str]:
-    done = sp.run([sys.executable, "-m", "unittest", name], cwd=here, env=environment, stdout=sp.PIPE, stderr=sp.STDOUT, text=True)
+    done = sp.run(
+        [sys.executable, "-m", "unittest", name], cwd=here, env=environment, stdout=sp.PIPE, stderr=sp.STDOUT, text=True
+    )
     if done.returncode or not re.search(r"^Ran 1 test", done.stdout, re.M):
         return name, "FAILED", done.stdout
     return name, "skipped" if "skipped=" in done.stdout else "passed", done.stdout
 
 
 wanted = [name for name in names(unittest.TestLoader().discover(str(here))) if "".join(sys.argv[1:2]) in name]
-resource.setrlimit(resource.RLIMIT_DATA, (4 * 2**30, 4 * 2**30))  # for every test and all it starts: none may fill the host
+resource.setrlimit(
+    resource.RLIMIT_DATA, (4 * 2**30, 4 * 2**30)
+)  # for every test and all it starts: none may fill the host
 with ThreadPoolExecutor(min(6, os.cpu_count() or 1)) as pool:
     results = list(pool.map(run, wanted))
 for name, result, text in results:

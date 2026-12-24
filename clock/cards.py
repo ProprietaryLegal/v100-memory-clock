@@ -107,7 +107,9 @@ def parse_machine(text: str) -> Machine:
     def fields(entry: object, required: set[str], optional: set[str], where: str) -> None:
         need(isinstance(entry, dict), f"{where} must be a JSON object")
         need(required <= set(entry), f"{where} lacks {sorted(required - set(entry))}")
-        need(set(entry) <= required | optional, f"{where} has unknown fields {sorted(set(entry) - required - optional)}")
+        need(
+            set(entry) <= required | optional, f"{where} has unknown fields {sorted(set(entry) - required - optional)}"
+        )
 
     def whole(value: object) -> bool:
         return type(value) is int and value >= 0
@@ -121,18 +123,30 @@ def parse_machine(text: str) -> Machine:
     need(bool(re.fullmatch(r"[0-9a-f]{64}", str(raw["agent_sha256"]))), "agent_sha256 is not a sha256")
     need(whole(raw["power_limit_w"]), "power_limit_w must be whole watts")
     acknowledged = raw["acknowledged_xids"]
-    need(acknowledged is None or isinstance(acknowledged, str) and acknowledged.startswith("/"), "acknowledged_xids must be null or a full path")
+    need(
+        acknowledged is None or isinstance(acknowledged, str) and acknowledged.startswith("/"),
+        "acknowledged_xids must be null or a full path",
+    )
     need(isinstance(raw["cards"], dict) and bool(raw["cards"]), "cards must list every V100")
     cards = {}
     for bdf, card in raw["cards"].items():
-        need(bool(re.fullmatch(r"0000:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]", bdf)), f"{bdf!r} is not an address like 0000:bb:dd.f")
+        need(
+            bool(re.fullmatch(r"0000:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]", bdf)),
+            f"{bdf!r} is not an address like 0000:bb:dd.f",
+        )
         fields(card, {"ndiv"}, {"known"}, bdf)
         need(whole(card["ndiv"]) and STOCK <= card["ndiv"] <= HIGHEST, f"{bdf}: ndiv must be {STOCK} to {HIGHEST}")
         known = card.get("known", {})
         fields(known, set(), set(COUNTS), f"{bdf} known")
         need(all(map(whole, known.values())), f"{bdf}: known counts must be whole numbers")
         cards[bdf] = Listed(card["ndiv"], known)
-    return Machine(Path(raw["agent"]), raw["agent_sha256"], raw["power_limit_w"], Path(acknowledged) if acknowledged else None, cards)
+    return Machine(
+        Path(raw["agent"]),
+        raw["agent_sha256"],
+        raw["power_limit_w"],
+        Path(acknowledged) if acknowledged else None,
+        cards,
+    )
 
 
 # What the driver and the kernel say. Reading only.
@@ -140,7 +154,16 @@ def parse_machine(text: str) -> Machine:
 
 def output(command: list[str]) -> str:
     """The command's output. A command that fails or hangs is an error, never an empty answer."""
-    done = sp.run(command, stdin=sp.DEVNULL, stdout=sp.PIPE, stderr=sp.STDOUT, text=True, errors="replace", timeout=60, start_new_session=True)
+    done = sp.run(
+        command,
+        stdin=sp.DEVNULL,
+        stdout=sp.PIPE,
+        stderr=sp.STDOUT,
+        text=True,
+        errors="replace",
+        timeout=60,
+        start_new_session=True,
+    )
     if done.returncode:
         raise RuntimeError(f"{command[0]} ended with {done.returncode}: {done.stdout.strip()[-300:]}")
     return done.stdout
@@ -158,7 +181,7 @@ def query(fields: list[str]) -> dict[str, dict[str, str]]:
         address, *cells = (cell.strip() for cell in line.split(","))
         if len(cells) != len(fields):
             raise RuntimeError(f"nvidia-smi: unexpected line {line[:200]!r}")
-        rows[address.lower()[-12:]] = dict(zip(fields, cells))
+        rows[address.lower()[-12:]] = dict(zip(fields, cells, strict=True))
     if not rows:
         raise RuntimeError("nvidia-smi shows no card")
     return rows
@@ -258,7 +281,10 @@ def new_xids(machine: Machine) -> list[str]:
 
 def stop_on_xid(machine: Machine) -> None:
     if lines := new_xids(machine):
-        raise Ending(Kind.XID, f"the driver reported a card error (Xid): {lines[0][:160]} | no clock is written; see README, After an Xid")
+        raise Ending(
+            Kind.XID,
+            f"the driver reported a card error (Xid): {lines[0][:160]} | no clock is written; see README, After an Xid",
+        )
 
 
 # What is wrong with a card
@@ -276,11 +302,17 @@ def words(counts: dict[str, int]) -> str:
 
 def problems(machine: Machine, seen: Seen) -> list[Problem]:
     """Everything but the clock that is not as machine.json says."""
-    found = [Problem(Kind.NOT_TESTED, f"{bdf} is a V100-SXM2-32GB but not in machine.json") for bdf in seen.cards if bdf not in machine.cards]
+    found = [
+        Problem(Kind.NOT_TESTED, f"{bdf} is a V100-SXM2-32GB but not in machine.json")
+        for bdf in seen.cards
+        if bdf not in machine.cards
+    ]
     for bdf, listed in machine.cards.items():
         card = seen.cards.get(bdf)
         if card is None:
-            what = "is not a V100-SXM2-32GB" if bdf in seen.other_models else "is listed, but the driver does not see it"
+            what = (
+                "is not a V100-SXM2-32GB" if bdf in seen.other_models else "is listed, but the driver does not see it"
+            )
             found.append(Problem(Kind.INCONCLUSIVE, f"{bdf} {what}"))
             continue
         # A count that reads lower than before, or a lifetime total that appears, is the reading and no new error.
@@ -290,12 +322,24 @@ def problems(machine: Machine, seen: Seen) -> list[Problem]:
             (card.now, Kind.FAIL, f"ECC errors, {words(card.now)} since the driver was loaded"),
             (grown, Kind.FAIL, f"ECC errors, {words(grown)} in its life; machine.json knows {words(listed.known)}"),
             (pages, Kind.FAIL, f"retired memory, {words(pages)}; machine.json knows {words(listed.known)}"),
-            (card.page_pending != "No", Kind.FAIL, f"a memory page is waiting to be retired (pending: {card.page_pending})"),
+            (
+                card.page_pending != "No",
+                Kind.FAIL,
+                f"a memory page is waiting to be retired (pending: {card.page_pending})",
+            ),
             (card.temperature >= GPU_LIMIT, Kind.FAIL, f"heat, not a memory error: {card.temperature} C"),
-            (card.memory_temperature >= MEMORY_LIMIT, Kind.FAIL, f"heat, not a memory error: memory at {card.memory_temperature} C"),
+            (
+                card.memory_temperature >= MEMORY_LIMIT,
+                Kind.FAIL,
+                f"heat, not a memory error: memory at {card.memory_temperature} C",
+            ),
             (card.recovery != "None", Kind.INCONCLUSIVE, f"NVIDIA's recovery action is {card.recovery}, not None"),
             (not card.ecc_on, Kind.NOT_TESTED, "ECC is off, or will be after a restart"),
-            (card.power_limit != machine.power_limit_w, Kind.NOT_TESTED, f"power limit {card.power_limit:g} W, listed {machine.power_limit_w} W"),
+            (
+                card.power_limit != machine.power_limit_w,
+                Kind.NOT_TESTED,
+                f"power limit {card.power_limit:g} W, listed {machine.power_limit_w} W",
+            ),
         ):
             if wrong:
                 found.append(Problem(kind, f"{bdf}: {text}"))
@@ -350,7 +394,10 @@ def parse_status(text: str, model: str = MODEL) -> dict[str, Clock]:
     """The agent's `status` lines as {address: clock}. A line that is not a healthy reading is left out."""
     clocks = {}
     for line in text.splitlines():
-        match = re.fullmatch(r"([0-9a-f]{2}:[0-9a-f]{2}\.[0-7]) · (\S+) · ([0-9.]+) MHz \(NDIV ([0-9]+)\) · metered ([0-9.]+)", line.strip())
+        match = re.fullmatch(
+            r"([0-9a-f]{2}:[0-9a-f]{2}\.[0-7]) · (\S+) · ([0-9.]+) MHz \(NDIV ([0-9]+)\) · metered ([0-9.]+)",
+            line.strip(),
+        )
         if not match or match[2] != model:
             continue
         bdf, ndiv, metered = "0000:" + match[1], int(match[4]), float(match[5])
@@ -375,8 +422,24 @@ class Agent:
             raise Ending(Kind.REFUSED, f"{self.machine.agent} is not the agent named in machine.json")
         command = [str(self.machine.agent), action, *more, *(word for bdf in bdfs for word in ("--card", bdf))]
         # No time limit: a clock change must never be cut short.
-        done = sp.run(privileged(command), stdin=sp.DEVNULL, stdout=sp.PIPE, stderr=sp.STDOUT, text=True, start_new_session=self.own_session)
-        log("agent", action, *more, *bdfs, "| exit", done.returncode, "\n" + done.stdout.strip(), to_terminal=action != "status" or done.returncode != 0)
+        done = sp.run(
+            privileged(command),
+            stdin=sp.DEVNULL,
+            stdout=sp.PIPE,
+            stderr=sp.STDOUT,
+            text=True,
+            start_new_session=self.own_session,
+        )
+        log(
+            "agent",
+            action,
+            *more,
+            *bdfs,
+            "| exit",
+            done.returncode,
+            "\n" + done.stdout.strip(),
+            to_terminal=action != "status" or done.returncode != 0,
+        )
         return done.returncode, done.stdout
 
     def read(self, bdfs: Iterable[str]) -> dict[str, Clock]:
@@ -391,15 +454,22 @@ class Agent:
             raise ValueError(f"never written: NDIV {ndiv} on {bdfs}")
         code, _ = self.run("restore", bdfs) if ndiv == STOCK else self.run("apply", bdfs, "--ndiv", str(ndiv))
         if code not in (0, 2, 3):  # 0 done, 2 nothing changed, 3 back where it started
-            raise Ending(Kind.UNKNOWN, f"the agent ended with {code}: do not use {', '.join(bdfs)}, restart the machine | {self.say(bdfs)}")
+            raise Ending(
+                Kind.UNKNOWN,
+                f"the agent ended with {code}: do not use {', '.join(bdfs)}, restart the machine | {self.say(bdfs)}",
+            )
         if code:
-            raise Ending(Kind.NOT_TESTED, f"the clock {megahertz(ndiv)} did not take on {', '.join(bdfs)} (agent exit {code})")
+            raise Ending(
+                Kind.NOT_TESTED, f"the clock {megahertz(ndiv)} did not take on {', '.join(bdfs)} (agent exit {code})"
+            )
 
     def say(self, bdfs: Iterable[str]) -> str:
         """Read these clocks and put them in words, for a verdict."""
         wanted = list(bdfs)
         clocks = self.read(wanted)
-        return ", ".join(f"{bdf} at {clocks[bdf]}" if bdf in clocks else f"{bdf}: no healthy clock reading" for bdf in wanted)
+        return ", ".join(
+            f"{bdf} at {clocks[bdf]}" if bdf in clocks else f"{bdf}: no healthy clock reading" for bdf in wanted
+        )
 
 
 def off_clock(clocks: dict[str, Clock], want: dict[str, int]) -> list[Problem]:
@@ -434,7 +504,10 @@ def to_stock(agent: Agent, bdfs: Iterable[str]) -> None:
             raise
         log("the restore failed:", ending.why)
     if off := off_clock(agent.read(every), dict.fromkeys(every, STOCK)):
-        raise Ending(Kind.UNKNOWN, f"not verified at stock: {'; '.join(p.text for p in off)} | do not use these cards, restart the machine")
+        raise Ending(
+            Kind.UNKNOWN,
+            f"not verified at stock: {'; '.join(p.text for p in off)} | do not use these cards, restart the machine",
+        )
 
 
 def weigh_errors(machine: Machine, ending: Ending) -> Ending:
@@ -468,7 +541,9 @@ def put_back(agent: Agent, bdfs: list[str], ending: Ending) -> Ending:
         stop_on_xid(agent.machine)
         ending = weigh_errors(agent.machine, ending)
         if still:
-            return Ending(Kind.UNKNOWN, f"{'; '.join(still)}: its clock was not written | {agent.say(bdfs)} | {ending.why}")
+            return Ending(
+                Kind.UNKNOWN, f"{'; '.join(still)}: its clock was not written | {agent.say(bdfs)} | {ending.why}"
+            )
         to_stock(agent, bdfs)
         stop_on_xid(agent.machine)
         return Ending(ending.kind, f"{ending.why} | verified at stock, {megahertz(STOCK)}: {', '.join(bdfs)}")
@@ -478,7 +553,9 @@ def put_back(agent: Agent, bdfs: list[str], ending: Ending) -> Ending:
         return Ending(kind, f"{worse.why} | before that: {ending.why}")
     except Exception as fault:
         log(traceback.format_exc())
-        return Ending(Kind.UNKNOWN, f"the way back to stock failed: {type(fault).__name__}: {fault} | before that: {ending.why}")
+        return Ending(
+            Kind.UNKNOWN, f"the way back to stock failed: {type(fault).__name__}: {fault} | before that: {ending.why}"
+        )
 
 
 # Commands
@@ -518,7 +595,8 @@ def apply(machine: Machine) -> Ending:
         raise Ending(Kind.REFUSED, f"no healthy clock reading: {', '.join(silent)}")
     changed: list[str] = []
     asked: list[str] = []
-    for number in SIGNALS:  # only noted, and obeyed between two writes: an exception here would kill the agent while it writes
+    # Only noted, and obeyed between two writes: an exception here would kill the agent while it writes.
+    for number in SIGNALS:
         signal.signal(number, lambda number, _: asked.append(signal.Signals(number).name))
     try:
         for ndiv in sorted(set(machine.clocks().values())):

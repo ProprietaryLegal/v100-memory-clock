@@ -1,29 +1,34 @@
-# V100 memory clock: +20 %, set and verified at every boot
+# V100 memory clock: +20 %, raised in steps, tested, and watched
 
-This is how PLI Labs runs the memory of its Tesla V100-SXM2-32GB cards at **1,053 MHz instead of 877.5 MHz**, with ECC left on. In our tests memory reads went from 868 to 1,039 GB/s (**+19.7 %**).
+We run the memory of eight Tesla V100-SXM2-32GB cards at **1,053 MHz instead of 877.5 MHz**, with ECC left on. Memory reads went from 868 to 1,039 GB/s (**+19.7 %**). This program raises the clock, tests each card on the way up, and puts the cards back to stock if anything is off.
 
-The tool that changes the clock is not ours. It is the agent of **[FBR-ROM/FBR-RAM-Downloader](https://github.com/FBR-ROM/FBR-RAM-Downloader)** (MIT), included here unchanged. What we add is what we wanted around it before leaving it on:
+**One of our twelve cards failed at this clock.** It had an uncorrectable memory error after ten minutes, and the driver retired a memory page for good. Going back to stock does not undo that. A pass is not a guarantee either. Keep ECC on: turning it off hides errors, it does not remove them.
 
-| Part | What it does | By |
-|---|---|---|
-| [`agent/`](agent/) | Changes the memory clock live, with no VBIOS flash, and measures it. Source of upstream commit `3cf45c2`; we added only a `Cargo.lock` for this folder and copies of the license and notice | FBR ROM |
-| [`AUDIT.md`](AUDIT.md) | What we found reading that source: what it writes, how it can fail | PLI Labs |
-| [`boot/`](boot/) | A systemd unit that raises only the cards you list, refuses if anything is off, and verifies **every** card afterwards; an undo script | PLI Labs |
-| [`check/`](check/) | Memory patterns, bit-exact multiplications and a heat test, with a return to stock on failure | PLI Labs |
-| [`RESULTS.md`](RESULTS.md) | Our measurements, **including the card that failed** | PLI Labs |
+| Has run on our cards | Has not run on any card yet: CPU tests only |
+|---|---|
+| The agent that writes the clock, unchanged | `climb` |
+| The boot program this one grew out of, in the form we use ourselves | `check`, `apply`, `restore`, `history` and the boot units in this form |
+| Our earlier test, which went to 1,053 MHz in one jump, and its heat test | A clock of its own for each card |
 
-## Read this first
+The one part that writes to the card is not ours. It is the agent of **[FBR-ROM/FBR-RAM-Downloader](https://github.com/FBR-ROM/FBR-RAM-Downloader)** (MIT), included unchanged in [`agent/`](agent/). [AUDIT.md](AUDIT.md) is what we found reading it, and [RESULTS.md](RESULTS.md) is what we measured, the failed card included.
 
-- **One of our twelve cards failed at this clock.** After ten minutes it had an uncorrectable memory error, and the driver retired a memory page for good. Going back to stock does not undo that. Test each card, and raise only those that pass.
-- **A pass is not a guarantee.** The voltage and the timing settings stay as they were for 877.5 MHz, so every card loses margin.
-- **Keep ECC on.** Upstream suggests turning it off. That hides errors, it does not remove them; our scripts refuse to change the clock with ECC off.
-- **The agent does not check that a card is idle.** Our boot program does. If you run the agent by hand, stop everything on the cards first.
-- `nvidia-smi` keeps showing 877 MHz at any setting. Only the agent's own `status` (or `boot/stock.py`) tells the truth.
-- The change is volatile: a restart brings stock clocks back until the unit runs again.
+## Commands
 
-This is for the **V100-SXM2-32GB** (PCI id `10de:1db5`) only; our scripts refuse other cards. You need Linux, root, Python 3.11 or newer, Rust to build the agent, and for `check/` PyTorch with Volta support, NumPy and `nvidia-ml-py`.
+| Command | What it does |
+|---|---|
+| `check` | Read only. Clock, ECC errors, retired pages, recovery action, power limit and temperature of every card. Exit 0 only if every card is as `machine.json` says |
+| `climb CARD ...` | The proof run: starts every part of the test at today's clocks and changes nothing |
+| `climb --go CARD ...` | Raises the cards in steps and tests the memory at each step |
+| `apply` | Sets every card to the clock in `machine.json` and verifies all cards |
+| `restore [CARD ...]` | Puts cards back to stock and verifies them |
+| `history` | Read only. ECC errors by place, and the date of each retired page |
+| `unit`, `undo` | Writes the boot units; takes the boot unit out of use and puts every card back to stock |
 
-## Use
+`apply`, `climb --go`, `restore` and `undo` work on idle cards only.
+
+## Set up
+
+You need Linux, Python 3.11 or newer, Rust to build the agent, and `sudo` that does not ask for a password (or root). `climb` also needs NumPy and a PyTorch that supports Volta. We use driver 580; one that does not report a recovery action is refused. The cards must be **V100-SXM2-32GB** (PCI id `10de:1db5`); others are refused.
 
 **1. Build the agent and install it.**
 
@@ -33,48 +38,106 @@ sudo install -o root -g root -m 0755 agent/target/release/v100-unlock /usr/local
 sha256sum /usr/local/sbin/v100-hbm-unlock
 ```
 
-**2. Describe your machine.** Copy `machine.example.json` to `machine.json`. Put in the sha256, and list **every** V100 under `"stock"` with `"raised": []`. Addresses are in `lspci -D -d 10de:1db5`.
+**2. Describe your machine.** Copy `machine.example.json` to `machine.json`. Put in the sha256 and your power limit in watts, and list **every** V100 with `"ndiv": 65`, which is stock. `lspci -D -d 10de:1db5` shows the addresses.
 
-**3. Test.** Everything on the cards must be stopped, and sudo must not ask for a password. Pick a new folder and make the reference on one card at stock, then test a few cards at a time:
+`./v100-memory-clock history` prints a `"known"` entry for a card that already has errors or retired pages. Copy it into that card's line: it tells old errors from new ones. Then `./v100-memory-clock check` must end with `VERDICT PASS`.
+
+The clock is 13.5 MHz x `ndiv`, from 65 (877.5 MHz) to 78 (1,053 MHz). More is refused, because we have not tested it.
+
+## Test the cards
+
+Stop everything on **all** cards first. Test a few cards at a time, and name first the one you trust least: it climbs alone.
 
 ```bash
-R=$PWD; mkdir /path/to/run1 && cd /path/to/run1
-CUDA_VISIBLE_DEVICES=GPU-<uuid> python3 $R/check/probe.py stock --index 0 --bdf 0000:01:00.0
-python3 $R/check/soak.py .                      # looks only, changes nothing
-python3 $R/check/soak.py . 0000:01:00.0         # raises this card and tests it
+./v100-memory-clock climb 0000:01:00.0 0000:02:00.0        # changes nothing
+./v100-memory-clock climb --go 0000:01:00.0 0000:02:00.0   # raises them
 ```
 
-`soak.py` loads all cards together for 10 to 15 minutes, because the heat of one card depends on its neighbours, then runs memory passes on the tested cards. It stops at 80 °C, at 83 °C memory temperature, at any new ECC error, retired page or Xid, and at any wrong bit. On failure it puts the tested cards back to stock and verifies them. The exception is an Xid: then it writes nothing more, and you should restart the machine. If the script itself dies, the cards may still be raised: use `v100-hbm-unlock restore --card ...`, or restart.
+1. **The proof run**, every time: each worker does its start-up work at today's clocks, and all cards must agree bit for bit on the product used later.
+2. **The steps:** 931.5, 972, 1,012.5, 1,039.5 and 1,053 MHz. The first card goes alone, then the others together. At each step 30 GiB are written, read, read in random order and inverted at full speed, for one minute, and for two at the last step.
+3. **At the last clock:** patterns checked by the host's CPU; exact multiplications on all cards together until no card gets hotter; 15 minutes of full-speed sweeps; other patterns.
 
-**4. Move the cards that passed** from `"stock"` to `"raised"`. Use a new run folder for the next group.
+For two cards or more, the sweeps and the load alone take 37 to 42 minutes.
 
-**5. Install the boot unit.**
+It stops at the first ECC error, corrected or not, a new retired page, a wrong bit, 80 °C, or 83 °C memory temperature. The errors are read from the memory's own counter all the time, because a corrected error is the only early warning there is. There may be none.
+
+| Verdict | Exit | Meaning | The cards |
+|---|---:|---|---|
+| `PASS` | 0 | Every part passed. `PROOF PASSED` ends the proof run | Stay raised |
+| `FAIL` | 1 | The memory or the heat; the text says which | Back at stock, verified |
+| `REFUSED` | 2 | A reason not to start | Nothing written |
+| `STATE UNKNOWN` | 4 | A card could not be verified; the text says what its clock is | Do not use them. Restart |
+| `NOT TESTED` | 5 | A fault of the test, or you stopped it. Nothing was learned about the cards | Back at stock, verified, if they had been raised |
+| `INCONCLUSIVE` | 6 | A worker died at a raised clock and the cause is not shown | Back at stock, verified |
+| `XID` | 14 | The driver reported a card error | No clock is written any more. See below |
+
+The other commands use the same words. `check` ends in `FAIL` for anything that is not as listed, and changes nothing. `apply` ends in `FAIL` if a clock does not take, and puts the cards it changed back to stock.
+
+Ctrl-C, a closed terminal or a crash of the program also ends with the cards back at stock and verified. Only a loss of power, or `kill -9` on both of its processes at once, leaves nobody to do that; then run `restore`, or restart. Each run keeps its logs in a folder `climb-...` where you started it.
+
+**After a pass,** put the cards' new `ndiv` in `machine.json`. Then run your real work under supervision before you rely on it. Another owner's card passed a 30 GiB pattern test and then [gave errors under a real model](https://github.com/nvdriver/nvdriver/issues/1538) (at 1,107 MHz, on the PCIe model).
+
+**After a failure of the memory,** leave the card at stock, or look for a lower clock. Restart first, which clears the errors of this start, and put the new `known` entry from `history` in `machine.json`. Then `climb --go --to 75 CARD` ends at 1,012.5 MHz, for example. We have not tested how much room to leave. The author of [volta-doctor](https://github.com/wjsghk7664/volta-doctor) stays three steps of 13.5 MHz under the first clock that failed, and four if the card has a retired page.
+
+## At every boot
+
+The change is lost at every restart. Two systemd units bring it back and check it:
 
 ```bash
-python3 boot/build_unit.py        # writes boot/v100-hbm-clock.service, installs nothing
-sudo install -m 0644 boot/v100-hbm-clock.service /etc/systemd/system/
+./v100-memory-clock unit --on-failure tell-me.service     # writes two files here, installs nothing
+sudo install -m 0644 v100-hbm-clock.service v100-hbm-check.service /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable v100-hbm-clock.service
 ```
 
-Raise the clock before your model server starts: give that service `After=` and `Requires=v100-hbm-clock.service`. If you limit card power with a unit of your own, order this one after it. After a restart, `python3 boot/boot.py status` shows every card. After changing `machine.json`, build and install the unit again.
+- **`v100-hbm-clock.service`** runs `apply` at boot. If you limit card power with a unit of your own, order this one after it.
+- **`v100-hbm-check.service`** runs `check`. Let your model server depend on it. Then the server does not start on a machine that is not as listed, for example after a card reset has brought back the stock clock:
 
-**Undo:** `boot/undo.sh` disables the unit and puts the raised cards back to stock.
+```ini
+[Unit]
+Requires=v100-hbm-check.service
+After=v100-hbm-check.service
+```
 
-## What the boot unit refuses
+- **`--on-failure`** names the unit systemd starts when either one fails, so that somebody hears of it. It is yours to write. The smallest useful one:
 
-It changes nothing if a card is missing or not in `machine.json`, a program is on a card, ECC is off, a card is at 80 °C or more, the kernel log of this start has an Xid, the agent is not the file you tested, or a card listed as stock is not at stock. It never tries twice. If a clock does not take, the unit fails and names the cards.
+```ini
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/wall "V100 memory clock: see journalctl -u v100-hbm-clock -u v100-hbm-check"
+```
 
-The whole program is written into the unit file itself, so root does not load code at boot from a folder an ordinary user can change.
+`--on-failure none` leaves it out. Both units hold the whole program and your `machine.json` inside them, so root loads no code at boot from a folder an ordinary user can change. After a change to either, write and install them again.
 
-## What has been run where
+**Undo:** `./v100-memory-clock undo`.
 
-- The agent built from this folder is, byte for byte, the program running on our machine.
-- The boot program and the checks here are our own with the machine's particulars moved to `machine.json`. **The versions we use have run on our cards; these generalized ones have passed CPU tests only** (`python3 -m unittest discover -s tests`, and `python3 -m unittest test_probe` in `check/`), and systemd has been shown to read the built unit correctly.
-- `soak.py` also reads the memory's own ECC counter, which our first version did not. See [RESULTS.md](RESULTS.md) for why.
+## What it refuses
+
+No clock is raised if a card is missing or not in `machine.json`, a program is on a card, ECC is off, a card has new errors or a page waiting to be retired, NVIDIA's recovery action is not `None`, a card is at 80 °C or its memory at 83 °C, the power limit is not as listed, the kernel log of this start has an Xid, or the agent is not the file you tested. `restore` asks for less, so that a card with errors can always go back; it still refuses a card in use, and writes nothing after an Xid.
+
+`nvidia-smi` keeps showing 877 MHz at any setting. Only `check`, or the agent's own `status`, tells the truth.
+
+## After an Xid
+
+Stop your programs and restart the machine. For an uncorrectable memory error (Xid 48) a reset of the cards may do instead; [RESULTS.md](RESULTS.md#after-an-xid-48) has what NVIDIA says about it. We have not tried it.
+
+The program writes no clock for the rest of that start. If you know the cause and it was not the card (a program error, for example), you can acknowledge the lines. Name a file in `machine.json`, such as `"acknowledged_xids": "/etc/v100-xids"`, and fill it with the id of this start and the lines:
+
+```bash
+{ cat /proc/sys/kernel/random/boot_id; sudo journalctl -k -b -q --no-pager -o cat | grep Xid; } | sudo tee /etc/v100-xids
+```
+
+It counts for this start only, and a new line, or the same one again, is a new error.
+
+## Tests of the program
+
+`python3 tests/run.py` runs the real command line against a pretend machine, and the real memory tests on the CPU. It needs PyTorch and NumPy, no card and no root. We also ran both units in systemd with the pretend machine, as an ordinary user. None of this shows how the program behaves on a card: start with `check`, then the proof run.
+
+`clock/bandwidth.py` measures read and copy speed on a card. In this form it has not run on one yet.
 
 ## Credits
 
 - **FBR ROM**, [FBR-RAM-Downloader](https://github.com/FBR-ROM/FBR-RAM-Downloader), MIT: the agent and the finding that makes all of this possible. If this is useful to you, star theirs.
 - **Cachenetics**, [170tune](https://github.com/cachenetics/170tune), MIT: the write sequence the agent follows ([agent/NOTICE](agent/NOTICE)).
+- **[1CatAI](https://1catai.com/results/v100-overclock/)**: the ECC total that reads 0.
 
 Built by PLI Labs. MIT. No warranty: this runs hardware outside its specification, at your own risk.

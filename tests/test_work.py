@@ -88,11 +88,25 @@ class WorkTest(Case):
 
     def test_ends_when_its_parent_dies(self) -> None:
         parent = "import subprocess as s, sys, time; s.Popen(sys.argv[1:]); time.sleep(3)"
-        command = [sys.executable, "-B", "-u", str(ROOT / "clock/work.py"), "sweep", A, str(self.run_folder), str(self.stage), "60"]
-        env = self.machine.environment(V100_WORKER="cpu", CUDA_VISIBLE_DEVICES="GPU-00000000-0000-0000-0000-000000000000")
+        command = [
+            sys.executable,
+            "-B",
+            "-u",
+            str(ROOT / "clock/work.py"),
+            "sweep",
+            A,
+            str(self.run_folder),
+            str(self.stage),
+            "60",
+        ]
+        env = self.machine.environment(
+            V100_WORKER="cpu", CUDA_VISIBLE_DEVICES="GPU-00000000-0000-0000-0000-000000000000"
+        )
         start = time.monotonic()
         # communicate() returns only when the worker has closed its output as well.
-        printed = sp.Popen([sys.executable, "-S", "-c", parent, *command], env=env, stdout=sp.PIPE, text=True).communicate(timeout=50)[0]
+        printed = sp.Popen(
+            [sys.executable, "-S", "-c", parent, *command], env=env, stdout=sp.PIPE, text=True
+        ).communicate(timeout=50)[0]
         self.assertLess(time.monotonic() - start, 40)
         self.assertEqual(printed.strip(), "STOPPED")
 

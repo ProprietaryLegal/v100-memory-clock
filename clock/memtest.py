@@ -59,7 +59,7 @@ class Sweep:
         self.key_table = torch.tensor(self.keys, dtype=torch.int32, device=self.block.device)
 
     def write(self) -> None:
-        for chunk, key in zip(self.chunks, self.keys):
+        for chunk, key in zip(self.chunks, self.keys, strict=True):
             torch.bitwise_xor(self.base, key, out=chunk)
         self.moved += self.block.nbytes
 
@@ -129,7 +129,9 @@ def check_chunk(part: torch.Tensor, phase: int, chunk: int, inverted: bool) -> N
     actual = part.cpu()
     if not torch.equal(actual, expected):
         word = int((actual != expected).to(torch.uint8).argmax())
-        raise Wrong(f"pattern {phase}, chunk {chunk}, inverted {inverted}: word {word} is {int(actual[word])}, expected {int(expected[word])}")
+        raise Wrong(
+            f"pattern {phase}, chunk {chunk}, inverted {inverted}: word {word} is {int(actual[word])}, expected {int(expected[word])}"
+        )
 
 
 def pass_patterns(block: torch.Tensor, words: int, phase: int, between: Callable[[], None] = lambda: None) -> None:

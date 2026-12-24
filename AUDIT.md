@@ -9,7 +9,7 @@ We read all of `v100-unlock/` at upstream commit `3cf45c25de06b7cce7c26722f906d3
 | Finding | Why it matters |
 |---|---|
 | **No check for a busy card** | It writes even while a program is using the memory. Its lock only keeps out a second copy of itself. We only ever changed idle cards. (`host.rs`, `pll.rs`) |
-| **A failed restore can leave the higher clock on** | If the measurement is off target during `restore`, the agent goes back to the value it *started from*, which is then the raised clock, and exits 3. We saw this in simulation. So exit 3 means "back where it started", not "at stock": always read `status` afterwards. (`run.rs`) |
+| **A failed restore can leave the higher clock on** | If the measurement is off target during `restore`, the agent goes back to the value it *started from*, which is then the raised clock, and exits 3. We saw this in simulation. So exit 3 means "back where it started", not "at stock": always read `status` afterwards. Our program does, and trusts only that reading. (`run.rs`) |
 | **It measures frequency, not data** | A good reading says nothing about memory contents, ECC counts, Xids or heat. |
 | **Without `--card` it takes every V100** | List the cards. |
 | **Damage can be permanent** | The clock setting is volatile, but errors at a bad clock can make the driver [retire memory pages](https://docs.nvidia.com/deploy/dynamic-page-retirement/latest/index.html) in the card's own storage. |
@@ -22,6 +22,8 @@ One 32-bit register, once per card: the shared coefficient of the memory clock a
 |---|---:|---|---:|
 | Stock | 65 | `0x00014102` | 877.5 MHz |
 | Raised | 78 | `0x00014E02` | 1,053 MHz |
+
+`apply --ndiv N`, which `climb` uses for its steps, makes the same single write with another NDIV.
 
 The order (`run.rs`, `pll.rs`, `meter.rs`):
 
