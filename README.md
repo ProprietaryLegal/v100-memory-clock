@@ -2,13 +2,13 @@
 
 We run the memory of eight Tesla V100-SXM2-32GB cards at **1,053 MHz instead of 877.5 MHz**, with ECC left on. Memory reads went from 868 to 1,039 GB/s (**+19.7 %**). This program raises the clock, tests each card on the way up, and puts the cards back to stock if anything is off.
 
-**One of our twelve cards failed at this clock.** It had an uncorrectable memory error after ten minutes, and the driver retired a memory page for good. Going back to stock does not undo that. A pass is not a guarantee either. Keep ECC on: turning it off hides errors, it does not remove them.
+**One of our twelve cards fails when raised.** It had three uncorrectable memory errors: at 1,053, at 1,039.5 and at 1,012.5 MHz. Each time the driver retired a memory page for good, and we had to restart the machine. Going back to stock does not undo that. A pass is not a guarantee either: before the third error the same card had run five minutes of full-speed tests at that clock without one wrong bit. Keep ECC on: turning it off hides errors, it does not remove them.
 
 | Has run on our cards | Has not run on any card yet: CPU tests only |
 |---|---|
 | The agent that writes the clock, unchanged | `climb` |
 | The boot program this one grew out of, in the form we use ourselves | `check`, `apply`, `restore`, `history` and the boot units in this form |
-| Our earlier test, which went to 1,053 MHz in one jump, and its heat test | A clock of its own for each card |
+| Our earlier test, which went to 1,053 MHz in one jump, and its heat test; the first four steps of an earlier form of `climb`, on one card | A clock of its own for each card |
 
 The one part that writes to the card is not ours. It is the agent of **[FBR-ROM/FBR-RAM-Downloader](https://github.com/FBR-ROM/FBR-RAM-Downloader)** (MIT), included unchanged in [`agent/`](agent/). [AUDIT.md](AUDIT.md) is what we found reading it, and [RESULTS.md](RESULTS.md) is what we measured, the failed card included.
 
@@ -59,7 +59,7 @@ Stop everything on **all** cards first. Test a few cards at a time, and name fir
 
 For two cards or more, the sweeps and the load alone take 37 to 42 minutes.
 
-It stops at the first ECC error, corrected or not, a new retired page, a wrong bit, 80 °C, or 83 °C memory temperature. The errors are read from the memory's own counter all the time, because a corrected error is the only early warning there is. There may be none.
+It stops at the first ECC error, corrected or not, a new retired page, a wrong bit, 80 °C, or 83 °C memory temperature. The errors are read from the memory's own counter all the time, because a corrected error is the only early warning there is. There may be none: our card gave none that we saw.
 
 | Verdict | Exit | Meaning | The cards |
 |---|---:|---|---|
@@ -77,7 +77,7 @@ Ctrl-C, a closed terminal or a crash of the program also ends with the cards bac
 
 **After a pass,** put the cards' new `ndiv` in `machine.json`. Then run your real work under supervision before you rely on it. Another owner's card passed a 30 GiB pattern test and then [gave errors under a real model](https://github.com/nvdriver/nvdriver/issues/1538) (at 1,107 MHz, on the PCIe model).
 
-**After a failure of the memory,** leave the card at stock, or look for a lower clock. Restart first, which clears the errors of this start, and put the new `known` entry from `history` in `machine.json`. Then `climb --go --to 75 CARD` ends at 1,012.5 MHz, for example. We have not tested how much room to leave. The author of [volta-doctor](https://github.com/wjsghk7664/volta-doctor) stays three steps of 13.5 MHz under the first clock that failed, and four if the card has a retired page.
+**After a failure of the memory,** leave the card at stock. We looked for a lower clock for ours, and it failed there too, under real work. If you try all the same, restart first, which clears the errors of this start, and put the new `known` entry from `history` in `machine.json`. Then `climb --go --to 73 CARD` ends at 985.5 MHz, for example. We do not know how much room is enough: two steps of 13.5 MHz under the failure was not. The author of [volta-doctor](https://github.com/wjsghk7664/volta-doctor) stays three steps of 13.5 MHz under the first clock that failed, and four if the card has a retired page.
 
 ## At every boot
 

@@ -23,21 +23,33 @@ Medians of 15 timed trials after 3 warm-ups, in one session, stock first and the
 | One card alone | Four 30 GiB memory passes; 26,248 exact multiplications in 15 minutes | Passed. Peak 73 °C |
 | Eight cards, two boards of four | Exact multiplications on all eight together for 10 minutes; 30 GiB memory passes on the four being added | Passed on the second try, below. No ECC error, no new retired page |
 | Twelve cards together | 30 GiB memory passes | **One card failed after 10½ minutes** |
+| That card again, alone, in steps | Full-speed writes and reads, one minute a step | Exact at 931.5, 972 and 1,012.5 MHz. **Failed after 12 seconds at 1,039.5 MHz** |
+| Its board of four at 1,012.5 MHz | Five more minutes on that card alone, exact; then our model server | **The same card failed after 8 minutes**, about 40 seconds into the server's first heavy work |
 
-Eight cards are in use at 1,053 MHz. At the last reading their memory's own ECC counters showed 0 errors since the driver was loaded, twelve hours earlier; four of them had been raised for all of that time and four for the last seven hours. The board with the failed card is at stock.
+Eight cards are in use at 1,053 MHz. After twelve hours in one start their memory's own ECC counters showed 0 errors; four of them had been raised for all of that time and four for the last seven hours. The board with the failed card is at stock.
 
 Two things to know beside that zero:
 
 - One of the eight carries 7,030 corrected errors in its lifetime count. None of them came in those twelve hours, and its one retired page dates from nine months before we first raised it. We did not read the count before raising the card.
 - In those twelve hours the driver reported no memory fault, but it did report program faults (Xid 31 and 43) on raised cards while we tested unfinished programs of our own. For one of them, an Xid 43, we did not find the cause.
 
-These tests raised the clock in one jump. The stepwise `climb` in this repository came afterwards and has not run on a card yet.
+The first three tests raised the clock in one jump. The fourth used an earlier form of the stepwise `climb`. The `climb` in this repository has not run on a card yet. The other three cards on the failed card's board have passed no full test at a raised clock.
 
 ### The card that failed
 
-It passed three full memory passes at 1,053 MHz. Then the driver reported Xid 48 (an uncorrectable memory error), 63 (a page retired) and 154 (reset needed). The error lines named memory partition 3, subpartition 0. The card was at 44 °C and 65 W one second earlier, so heat is an unlikely cause. Its lifetime counters now read 1,199 corrected and 3,025 uncorrected errors, with one page retired for good.
+| Clock | Temperature | Raised for | Where in the memory |
+|---:|---:|---|---|
+| 1,053 MHz | 44 °C | 10½ minutes, three full passes exact before it | partition 3, subpartition 0 |
+| 1,039.5 MHz | 53 °C | 12 seconds | partition 3, subpartition 0 |
+| 1,012.5 MHz | 50 °C, read just after | 8 minutes, five minutes of exact tests before them | partition 3, subpartition 0 |
 
-We think this card has less margin than the other eleven. We cannot prove it, and the method itself takes margin from every card: the timings are counted in clock ticks, so at the higher clock each is about 17 % shorter in real time.
+Each time the driver reported Xid 48 (an uncorrectable memory error), 63 (a page retired) and 154 (reset needed). Three different pages are now retired for good. After the first failure its lifetime counters read 1,199 corrected and 3,025 uncorrected errors; the second added one of each. At stock it has given no error in our use.
+
+Heat does not explain it: the same card passed its tests at up to 61 °C. It has a weak area in its memory: three errors by chance in the same one of 32 sections would be about a one in a thousand event. Retiring single pages did not cure it. Neither did a lower clock.
+
+What we take from it: **a short exact test does not show that a card is safe**, and there was no warning. In the second failure our test read the ECC counters after every round and saw no corrected error first; in the third nothing read them in time.
+
+The other eleven cards have not failed. The method still takes margin from every card: the timings are counted in clock ticks, so at the higher clock each is about 17 % shorter in real time.
 
 ### After an Xid 48
 
@@ -51,7 +63,7 @@ We have no record of having tried a reset. What it does to a raised memory clock
 
 ### The ECC total can say 0 when it is not
 
-After that failure and a restart, the card's *total* lifetime ECC count still read 0, although a page had been retired. We had asked for the total only. Five days later we asked for the total and the memory's own counter together, and both showed the errors above.
+After the first failure and a restart, the card's *total* lifetime ECC count still read 0, although a page had been retired. We had asked for the total only. Five days later we asked for the total and the memory's own counter together, and both showed the errors above.
 
 [1CatAI](https://1catai.com/results/v100-overclock/) describes the same trap on driver 580.178.04: the total asked for alone returns 0, and asked for together with the memory counter it returns the history. That fits what we saw, but we have not tested it ourselves. Ask for both:
 
