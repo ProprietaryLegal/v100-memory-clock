@@ -1,5 +1,7 @@
 # V100 memory clock: +20 %, raised in steps, tested, and watched
 
+![V100 memory clock: 1,053 instead of 877.5 MHz, raised in tested steps, watched, and back to stock at the first error](docs/img/banner.png)
+
 We run the memory of eight Tesla V100-SXM2-32GB cards at **1,053 MHz instead of 877.5 MHz**, with ECC left on. Memory reads went from 868 to 1,039 GB/s (**+19.7 %**). This program raises the clock, tests each card on the way up, and puts the cards back to stock if anything is off.
 
 **One of our twelve cards fails when raised.** It had three uncorrectable memory errors: at 1,053, at 1,039.5 and at 1,012.5 MHz. Each time the driver retired a memory page for good, and we had to restart the machine. Going back to stock does not undo that. A pass is not a guarantee either: before the third error the same card had run five minutes of full-speed tests at that clock without one wrong bit. Keep ECC on: turning it off hides errors, it does not remove them.
