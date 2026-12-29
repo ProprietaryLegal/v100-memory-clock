@@ -139,7 +139,7 @@ It counts for this start only, and a new line, or the same one again, is a new e
 ## Credits
 
 - **FBR ROM**, [FBR-RAM-Downloader](https://github.com/FBR-ROM/FBR-RAM-Downloader), MIT: the agent and the finding that makes all of this possible. If this is useful to you, star theirs.
-- **Cachenetics**, [170tune](https://github.com/cachenetics/170tune), MIT: the write sequence the agent follows ([agent/NOTICE](agent/NOTICE)).
+- **Cachenetics**, [170tune](https://github.com/studebaker8/170tune), MIT: the write sequence the agent follows ([agent/NOTICE](agent/NOTICE)).
 - **[1CatAI](https://1catai.com/results/v100-overclock/)**: the ECC total that reads 0.
 
 Built by PLI Labs. MIT. No warranty: this runs hardware outside its specification, at your own risk.
